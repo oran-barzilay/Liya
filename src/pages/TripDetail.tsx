@@ -409,7 +409,14 @@ function DayCard({ day, trip, isToday, expanded, onToggle, onOpen, onQuickAddOpt
   );
 }
 
-const PAGE_SIZE = 3;
+type LodgingBlock = {
+  key: string;
+  title: string;
+  startIndex: number;
+  endIndex: number;
+  startDate: string;
+  endDate: string;
+};
 
 export default function TripDetail() {
   const { tripId } = useParams();
@@ -421,25 +428,62 @@ export default function TripDetail() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showTodos, setShowTodos] = useState(false);
-  const [pageStart, setPageStart] = useState<number | null>(null);
+  const [blockIndex, setBlockIndex] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const stripRef = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   const days = useMemo(() => (trip ? buildTripDays(trip, items) : []), [trip, items]);
-  // Open on the 3-day page containing today while travelling, otherwise the first page
-  const todayIndex = days.findIndex((d) => d.date === today);
-  const start = pageStart ?? (todayIndex >= 0 ? Math.floor(todayIndex / PAGE_SIZE) * PAGE_SIZE : 0);
-  const visibleDays = days.slice(start, start + PAGE_SIZE);
-  const canPrev = start > 0;
-  const canNext = start + PAGE_SIZE < days.length;
-  const goTo = (s: number) => setPageStart(Math.max(0, Math.min(s, Math.max(0, days.length - 1))));
+  const lodgingBlocks = useMemo<LodgingBlock[]>(() => {
+    if (!days.length) return [];
+    const blocks: LodgingBlock[] = [];
+    for (const day of days) {
+      const checkIn = day.items.find((i) => i.kind === "hotel" && !i.is_optional);
+      const tonight = checkIn ?? day.stayingAt?.item ?? null;
+      const key = tonight ? `hotel:${tonight.id}` : "none";
+      const title = tonight?.title ?? "ללא לינה";
+      const prev = blocks[blocks.length - 1];
+      if (prev && prev.key === key) {
+        prev.endIndex = day.index;
+        prev.endDate = day.date;
+      } else {
+        blocks.push({
+          key,
+          title,
+          startIndex: day.index,
+          endIndex: day.index,
+          startDate: day.date,
+          endDate: day.date,
+        });
+      }
+    }
+    return blocks;
+  }, [days]);
 
-  // Keep the current page's chips in view in the day strip
+  const dayToBlock = useMemo(() => {
+    const map = new Map<number, number>();
+    lodgingBlocks.forEach((block, idx) => {
+      for (let i = block.startIndex; i <= block.endIndex; i++) map.set(i, idx);
+    });
+    return map;
+  }, [lodgingBlocks]);
+
+  // Open on the lodging block containing today while travelling, otherwise the first block.
+  const todayIndex = days.findIndex((d) => d.date === today);
+  const autoBlock = todayIndex >= 0 ? (dayToBlock.get(todayIndex) ?? 0) : 0;
+  const currentBlockIdx = blockIndex ?? autoBlock;
+  const safeBlockIdx = Math.max(0, Math.min(currentBlockIdx, Math.max(0, lodgingBlocks.length - 1)));
+  const currentBlock = lodgingBlocks[safeBlockIdx] ?? null;
+  const visibleDays = currentBlock ? days.slice(currentBlock.startIndex, currentBlock.endIndex + 1) : [];
+  const canPrev = safeBlockIdx > 0;
+  const canNext = safeBlockIdx < lodgingBlocks.length - 1;
+  const goToBlock = (idx: number) => setBlockIndex(Math.max(0, Math.min(idx, Math.max(0, lodgingBlocks.length - 1))));
+
+  // Keep the current block's first chip in view in the day strip.
   useEffect(() => {
-    stripRef.current?.querySelector<HTMLElement>(`[data-day-index="${start}"]`)
+    stripRef.current?.querySelector<HTMLElement>(`[data-day-index="${currentBlock?.startIndex ?? 0}"]`)
       ?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-  }, [start]);
+  }, [currentBlock?.startIndex]);
   const summary = useMemo(() => summarizeTrip(items, today), [items, today]);
   const outOfRange = useMemo(
     () => (trip ? items.filter((i) => i.start_date < trip.start_date || i.start_date > trip.end_date) : []),
@@ -540,16 +584,20 @@ export default function TripDetail() {
         </section>
       )}
 
-      {/* Day strip: jump anywhere; the current 3-day page is highlighted */}
+      {/* Day strip: jump anywhere; the selected lodging block is highlighted */}
       <div ref={stripRef} className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 pb-2" aria-label="ימי הטיול">
         {days.map((d) => {
           const { date } = formatDayLabel(d.date);
-          const inPage = d.index >= start && d.index < start + PAGE_SIZE;
+          const inBlock = currentBlock ? d.index >= currentBlock.startIndex && d.index <= currentBlock.endIndex : false;
           return (
             <button key={d.date} type="button" data-day-index={d.index}
-              onClick={() => { goTo(Math.floor(d.index / PAGE_SIZE) * PAGE_SIZE); setExpanded((prev) => new Set(prev).add(d.date)); }}
+              onClick={() => {
+                const targetBlock = dayToBlock.get(d.index);
+                if (targetBlock != null) goToBlock(targetBlock);
+                setExpanded((prev) => new Set(prev).add(d.date));
+              }}
               className={"shrink-0 w-12 rounded-lg border py-1.5 text-center transition-colors " +
-                (inPage ? "border-accent-600 bg-accent-950/40" : "border-slate-800 bg-slate-900 hover:bg-slate-800")}>
+                (inBlock ? "border-accent-600 bg-accent-950/40" : "border-slate-800 bg-slate-900 hover:bg-slate-800")}>
               <span className={"block text-[11px] font-semibold " + (d.date === today ? "text-accent-400" : "text-theme")}>{d.index + 1}</span>
               <span className="block text-[10px] text-theme-muted">{date}</span>
             </button>
@@ -557,31 +605,31 @@ export default function TripDetail() {
         })}
       </div>
 
-      {/* Pager */}
+      {/* Block pager */}
       <div className="flex items-center gap-2 mb-3">
-        <button type="button" onClick={() => goTo(start - PAGE_SIZE)} disabled={!canPrev} aria-label="3 ימים קודמים"
+        <button type="button" onClick={() => goToBlock(safeBlockIdx - 1)} disabled={!canPrev} aria-label="בלוק קודם"
           className="p-3 sm:p-2 rounded-xl bg-slate-900 border border-slate-800 text-theme disabled:opacity-30">
           <Icon name="chevron-right" className="w-5 h-5" />
         </button>
         <div className="flex-1 text-center">
           <div className="text-sm font-semibold text-theme">
-            ימים {start + 1}–{start + visibleDays.length} מתוך {days.length}
+            {currentBlock ? `${currentBlock.title} · ימים ${currentBlock.startIndex + 1}–${currentBlock.endIndex + 1}` : ""}
           </div>
-          {visibleDays.length > 0 && (
+          {currentBlock && (
             <div className="text-xs text-theme-muted">
-              {formatShortDate(visibleDays[0].date)} – {formatShortDate(visibleDays[visibleDays.length - 1].date)}
+              {formatShortDate(currentBlock.startDate)} – {formatShortDate(currentBlock.endDate)} · בלוק {safeBlockIdx + 1}/{lodgingBlocks.length}
             </div>
           )}
         </div>
-        <button type="button" onClick={() => goTo(start + PAGE_SIZE)} disabled={!canNext} aria-label="3 ימים הבאים"
+        <button type="button" onClick={() => goToBlock(safeBlockIdx + 1)} disabled={!canNext} aria-label="בלוק הבא"
           className="p-3 sm:p-2 rounded-xl bg-slate-900 border border-slate-800 text-theme disabled:opacity-30">
           <Icon name="chevron-left" className="w-5 h-5" />
         </button>
       </div>
 
-      {/* Current 3 days — swipe to page (RTL: drag right for the next days) */}
+      {/* Current lodging block — swipe to next/prev block (RTL: drag right for next) */}
       <div
-        key={start}
+        key={currentBlock?.key ?? "none"}
         className="space-y-3"
         style={{ animation: "modal-fade 180ms ease-out" }}
         onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
@@ -592,8 +640,8 @@ export default function TripDetail() {
           const dx = e.changedTouches[0].clientX - t0.x;
           const dy = e.changedTouches[0].clientY - t0.y;
           if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-          if (dx > 0 && canNext) goTo(start + PAGE_SIZE);
-          if (dx < 0 && canPrev) goTo(start - PAGE_SIZE);
+          if (dx > 0 && canNext) goToBlock(safeBlockIdx + 1);
+          if (dx < 0 && canPrev) goToBlock(safeBlockIdx - 1);
         }}
       >
         {visibleDays.map((day) => (

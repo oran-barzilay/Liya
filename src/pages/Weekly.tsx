@@ -51,18 +51,21 @@ function AddEventModal({ onClose, onSave, timeZone, defaultDate }: {
     ? defaultDate + "T09:00"
     : getNowInTimeZoneInput(timeZone);
   const [startsAt, setStartsAt] = useState(defaultStart);
+  const [allDayDate, setAllDayDate] = useState(defaultStart.slice(0, 10));
+  const [isAllDay, setIsAllDay] = useState(false);
   const [provider, setProvider] = useState("");
   const [loc, setLoc] = useState("");
   const [notes, setNotes] = useState("");
   const [reminder, setReminder] = useState<ReminderValue>({ preset: "none", custom: "" });
-  const itemIso = startsAt ? zonedDateTimeToUtcIso(startsAt, timeZone) : null;
+  const localStart = isAllDay ? (allDayDate ? `${allDayDate}T12:00` : "") : startsAt;
+  const itemIso = localStart ? zonedDateTimeToUtcIso(localStart, timeZone) : null;
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ title, starts_at: itemIso, provider_name: provider || null, location: loc || null, notes: notes || null, status: "scheduled", ...reminderColumns(reminder, itemIso, timeZone) });
+          onSave({ title, starts_at: itemIso, is_all_day: isAllDay, provider_name: provider || null, location: loc || null, notes: notes || null, status: "scheduled", ...reminderColumns(reminder, itemIso, timeZone) });
           onClose();
         }}
         className="modal-panel bg-slate-900 border-slate-700 sm:max-w-sm space-y-4"
@@ -75,7 +78,29 @@ function AddEventModal({ onClose, onSave, timeZone, defaultDate }: {
           <label className="text-xs text-theme-muted block mb-1">כותרת *</label>
           <input autoFocus required value={title} onChange={(e) => setTitle(e.target.value)} className="input-base w-full" placeholder="רופא / יציאה / גן / תור / סידור" />
         </div>
-        <AppCalendar mode="datetime" value={startsAt} onChange={setStartsAt} label="תאריך ושעה *" inline />
+        <div className="rounded-xl border border-slate-800 p-2.5 bg-slate-950/30">
+          <label className="flex items-center justify-between gap-2 text-sm text-theme">
+            <span>אירוע של יום שלם</span>
+            <input
+              type="checkbox"
+              checked={isAllDay}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsAllDay(checked);
+                if (checked) setAllDayDate(startsAt.slice(0, 10));
+                if (!checked && allDayDate) setStartsAt(`${allDayDate}T09:00`);
+              }}
+              className="h-4 w-4"
+            />
+          </label>
+        </div>
+        <AppCalendar
+          mode={isAllDay ? "date" : "datetime"}
+          value={isAllDay ? allDayDate : startsAt}
+          onChange={isAllDay ? setAllDayDate : setStartsAt}
+          label={isAllDay ? "תאריך *" : "תאריך ושעה *"}
+          inline
+        />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-theme-muted block mb-1">איש קשר / רופא</label>
@@ -91,7 +116,7 @@ function AddEventModal({ onClose, onSave, timeZone, defaultDate }: {
           <input value={notes} onChange={(e) => setNotes(e.target.value)} className="input-base w-full" placeholder="פרטים נוספים..." />
         </div>
         <ReminderPicker value={reminder} onChange={setReminder} itemIso={itemIso} timeZone={timeZone} />
-        <button type="submit" disabled={!title || !startsAt} className="w-full bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white font-medium py-3 sm:py-2.5 rounded-xl sm:rounded-lg text-sm transition-colors">
+        <button type="submit" disabled={!title || (isAllDay ? !allDayDate : !startsAt)} className="w-full bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white font-medium py-3 sm:py-2.5 rounded-xl sm:rounded-lg text-sm transition-colors">
           שמור אירוע
         </button>
       </form>
@@ -103,20 +128,24 @@ function AddEventModal({ onClose, onSave, timeZone, defaultDate }: {
 function EditEventModal({ event, onClose, onSave, timeZone }: {
   event: Row; onClose: () => void; onSave: (a: Row) => void; timeZone: string;
 }) {
+  const initialStart = event.starts_at ? utcIsoToDateTimeInput(event.starts_at, timeZone) : getNowInTimeZoneInput(timeZone);
   const [title, setTitle] = useState(event.title ?? "");
-  const [startsAt, setStartsAt] = useState(event.starts_at ? utcIsoToDateTimeInput(event.starts_at, timeZone) : getNowInTimeZoneInput(timeZone));
+  const [startsAt, setStartsAt] = useState(initialStart);
+  const [allDayDate, setAllDayDate] = useState(initialStart.slice(0, 10));
+  const [isAllDay, setIsAllDay] = useState(Boolean(event.is_all_day));
   const [provider, setProvider] = useState(event.provider_name ?? "");
   const [loc, setLoc] = useState(event.location ?? "");
   const [notes, setNotes] = useState(event.notes ?? "");
   const [reminder, setReminder] = useState<ReminderValue>(() => reminderFromRow(event, timeZone));
-  const itemIso = startsAt ? zonedDateTimeToUtcIso(startsAt, timeZone) : null;
+  const localStart = isAllDay ? (allDayDate ? `${allDayDate}T12:00` : "") : startsAt;
+  const itemIso = localStart ? zonedDateTimeToUtcIso(localStart, timeZone) : null;
 
   return (
     <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          onSave({ id: event.id, title, starts_at: itemIso, provider_name: provider || null, location: loc || null, notes: notes || null, ...reminderColumns(reminder, itemIso, timeZone, event.whatsapp_remind_at) });
+          onSave({ id: event.id, title, starts_at: itemIso, is_all_day: isAllDay, provider_name: provider || null, location: loc || null, notes: notes || null, ...reminderColumns(reminder, itemIso, timeZone, event.whatsapp_remind_at) });
           onClose();
         }}
         className="modal-panel bg-slate-900 border-slate-700 sm:max-w-sm space-y-4"
@@ -129,7 +158,29 @@ function EditEventModal({ event, onClose, onSave, timeZone }: {
           <label className="text-xs text-theme-muted block mb-1">כותרת *</label>
           <input required value={title} onChange={(e) => setTitle(e.target.value)} className="input-base w-full" />
         </div>
-        <AppCalendar mode="datetime" value={startsAt} onChange={setStartsAt} label="תאריך ושעה" inline />
+        <div className="rounded-xl border border-slate-800 p-2.5 bg-slate-950/30">
+          <label className="flex items-center justify-between gap-2 text-sm text-theme">
+            <span>אירוע של יום שלם</span>
+            <input
+              type="checkbox"
+              checked={isAllDay}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setIsAllDay(checked);
+                if (checked) setAllDayDate(startsAt.slice(0, 10));
+                if (!checked && allDayDate) setStartsAt(`${allDayDate}T09:00`);
+              }}
+              className="h-4 w-4"
+            />
+          </label>
+        </div>
+        <AppCalendar
+          mode={isAllDay ? "date" : "datetime"}
+          value={isAllDay ? allDayDate : startsAt}
+          onChange={isAllDay ? setAllDayDate : setStartsAt}
+          label={isAllDay ? "תאריך" : "תאריך ושעה"}
+          inline
+        />
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="text-xs text-theme-muted block mb-1">איש קשר / רופא</label>
@@ -145,7 +196,7 @@ function EditEventModal({ event, onClose, onSave, timeZone }: {
           <input value={notes} onChange={(e) => setNotes(e.target.value)} className="input-base w-full" />
         </div>
         <ReminderPicker value={reminder} onChange={setReminder} itemIso={itemIso} timeZone={timeZone} />
-        <button type="submit" className="w-full bg-accent-600 hover:bg-accent-500 text-white font-medium py-3 sm:py-2.5 rounded-xl sm:rounded-lg text-sm transition-colors">שמור</button>
+        <button type="submit" disabled={!title || (isAllDay ? !allDayDate : !startsAt)} className="w-full bg-accent-600 hover:bg-accent-500 disabled:opacity-50 text-white font-medium py-3 sm:py-2.5 rounded-xl sm:rounded-lg text-sm transition-colors">שמור</button>
       </form>
     </div>
   );
@@ -201,6 +252,7 @@ export default function Weekly() {
     const inWeek = (iso: string | null | undefined) => !!iso && iso >= weekStart && iso < weekEnd;
     const eventRows = appointments.filter((a) => inWeek(a.starts_at)).map((a) => ({
       id: `event-${a.id}`, kind: "event" as const, at: a.starts_at as string,
+      isAllDay: Boolean(a.is_all_day),
       title: a.title as string,
       meta: [a.provider_name, a.location].filter(Boolean).join(" · "),
       raw: a,
@@ -211,17 +263,33 @@ export default function Weekly() {
       .map((t) => ({
         id: `task-${t.id}`, kind: "task" as const,
         at: (t.scheduled_start_at ?? t.due_at) as string,
+        isAllDay: false,
         title: t.title as string,
         meta: t.is_recurring ? "חזרתי" : "",
         raw: t,
       }));
-    return [...eventRows, ...taskRows].sort((a, b) => a.at.localeCompare(b.at));
+    return [...eventRows, ...taskRows].sort((a, b) => {
+      const byDay = a.at.slice(0, 10).localeCompare(b.at.slice(0, 10));
+      if (byDay !== 0) return byDay;
+      if (a.isAllDay !== b.isAllDay) return a.isAllDay ? -1 : 1;
+      return a.at.localeCompare(b.at);
+    });
   }, [appointments, tasks, weekStart, weekEnd]);
 
   const upcomingEvents = useMemo(
-    () => appointments.filter((a) => (a.starts_at ?? "") >= new Date().toISOString())
-      .sort((a, b) => (a.starts_at ?? "").localeCompare(b.starts_at ?? "")),
-    [appointments]
+    () => appointments
+      .filter((a) => {
+        const startsAt = String(a.starts_at ?? "");
+        if (!startsAt) return false;
+        return a.is_all_day ? startsAt.slice(0, 10) >= today : startsAt >= new Date().toISOString();
+      })
+      .sort((a, b) => {
+        const byDay = (a.starts_at ?? "").slice(0, 10).localeCompare((b.starts_at ?? "").slice(0, 10));
+        if (byDay !== 0) return byDay;
+        if (Boolean(a.is_all_day) !== Boolean(b.is_all_day)) return a.is_all_day ? -1 : 1;
+        return (a.starts_at ?? "").localeCompare(b.starts_at ?? "");
+      }),
+    [appointments, today]
   );
 
   // Scroll today into view in horizontal grid
@@ -344,7 +412,7 @@ export default function Weekly() {
                       <div className="flex items-start justify-between gap-1">
                         <div className="min-w-0 flex-1">
                           <div className="text-[11px] sm:text-[10px] text-accent-400/80 font-medium mb-0.5">
-                            {formatInTimeZone(item.at, timeZone, { hour: "2-digit", minute: "2-digit" })}
+                            {item.isAllDay ? "כל היום" : formatInTimeZone(item.at, timeZone, { hour: "2-digit", minute: "2-digit" })}
                           </div>
                           <div className="text-sm sm:text-xs text-theme font-medium leading-snug line-clamp-2">{item.title}</div>
                           {item.meta && <div className="text-[11px] sm:text-[10px] text-theme-muted opacity-60 truncate">{item.meta}</div>}
@@ -415,7 +483,7 @@ export default function Weekly() {
                   <div className="text-sm font-semibold text-theme truncate">{appt.title}</div>
                   <div className="flex items-center gap-3 mt-1 flex-wrap">
                     <span className="text-xs text-theme-muted">
-                      {formatInTimeZone(appt.starts_at, timeZone, { hour: "2-digit", minute: "2-digit" })}
+                      {appt.is_all_day ? "כל היום" : formatInTimeZone(appt.starts_at, timeZone, { hour: "2-digit", minute: "2-digit" })}
                     </span>
                     {appt.provider_name && <span className="text-xs text-theme-muted">· {appt.provider_name}</span>}
                     {appt.location && <span className="text-xs text-theme-muted opacity-70">· {appt.location}</span>}

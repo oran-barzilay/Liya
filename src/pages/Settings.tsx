@@ -10,6 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { TIMEZONE_OPTIONS, usePreferencesStore } from "../state/stores/preferencesStore";
 import { useHouseholdSettings } from "../hooks/useHouseholdSettings";
+import { MOBILE_NAV_MAX, MOBILE_NAV_MIN, NAV_ITEMS } from "../lib/navigation";
 
 const FALLBACK_MODELS = ["gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-pro"];
 
@@ -34,7 +35,7 @@ export default function Settings() {
     applyPalette,
     removePalette,
   } = useThemeStore();
-  const { timeZone, setTimeZone, assistantModel, setAssistantModel } = usePreferencesStore();
+  const { timeZone, setTimeZone, assistantModel, setAssistantModel, mobileNavItems, setMobileNavItems } = usePreferencesStore();
   const { data: householdSettings, setAssistantModelForHousehold } = useHouseholdSettings();
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -97,6 +98,7 @@ export default function Settings() {
   const [recommendedModel, setRecommendedModel] = useState(FALLBACK_MODELS[0]);
   const [modelsError, setModelsError] = useState("");
   const [saveModelSuccess, setSaveModelSuccess] = useState(false);
+  const [mobileNavError, setMobileNavError] = useState("");
 
   const selectedFamilyModel = assistantModel || householdSettings?.assistant_model || recommendedModel;
   const modelOptions = useMemo(() => {
@@ -182,6 +184,37 @@ export default function Settings() {
 
   // Warn if text on background has low contrast
   const textOnBgWarning = contrastRatio(textPrimary, appBg) < 4.5 || contrastRatio(textMuted, appBg) < 3;
+
+  const selectedMobileItems = NAV_ITEMS.filter((item) => mobileNavItems.includes(item.to)).sort(
+    (a, b) => mobileNavItems.indexOf(a.to) - mobileNavItems.indexOf(b.to)
+  );
+
+  const toggleMobileNavItem = (to: string) => {
+    setMobileNavError("");
+    if (mobileNavItems.includes(to)) {
+      if (mobileNavItems.length <= MOBILE_NAV_MIN) {
+        setMobileNavError(`חייבים להשאיר לפחות ${MOBILE_NAV_MIN} כפתור קבוע.`);
+        return;
+      }
+      setMobileNavItems(mobileNavItems.filter((item) => item !== to));
+      return;
+    }
+    if (mobileNavItems.length >= MOBILE_NAV_MAX) {
+      setMobileNavError(`אפשר לבחור עד ${MOBILE_NAV_MAX} כפתורים קבועים.`);
+      return;
+    }
+    setMobileNavItems([...mobileNavItems, to]);
+  };
+
+  const moveMobileNavItem = (to: string, dir: "left" | "right") => {
+    const idx = mobileNavItems.indexOf(to);
+    if (idx < 0) return;
+    const nextIdx = dir === "left" ? idx - 1 : idx + 1;
+    if (nextIdx < 0 || nextIdx >= mobileNavItems.length) return;
+    const next = [...mobileNavItems];
+    [next[idx], next[nextIdx]] = [next[nextIdx], next[idx]];
+    setMobileNavItems(next);
+  };
 
   return (
     <div>
@@ -474,6 +507,73 @@ export default function Settings() {
               <p className="text-[11px] text-red-300 mt-1">{setAssistantModelForHousehold.error instanceof Error ? setAssistantModelForHousehold.error.message : "שגיאה בשמירת מודל משפחתי"}</p>
             )}
             {saveModelSuccess && <p className="text-[11px] text-emerald-300 mt-1">נשמר מודל מועדף לכל המשפחה.</p>}
+          </div>
+
+          <div className="py-2">
+            <label className="text-sm text-theme-muted block mb-1">סרגל ניווט תחתון בנייד</label>
+            <p className="text-xs text-theme-muted opacity-80 mb-3">
+              בחר אילו כפתורים יהיו קבועים בתחתית. שאר המסכים יופיעו תחת "עוד".
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {NAV_ITEMS.map((item) => {
+                const active = mobileNavItems.includes(item.to);
+                return (
+                  <button
+                    key={item.to}
+                    type="button"
+                    onClick={() => toggleMobileNavItem(item.to)}
+                    aria-pressed={active}
+                    className={"rounded-xl border px-3 py-2 text-sm transition-colors flex items-center justify-between gap-2 " +
+                      (active
+                        ? "border-accent-500 bg-accent-950/30 text-theme"
+                        : "border-slate-700 bg-slate-800/40 text-theme-muted hover:border-slate-500")}
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <Icon name={item.icon} className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {active && <Icon name="check" className="w-3.5 h-3.5 text-accent-400" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-theme-muted mt-2 opacity-80">
+              נבחרו {mobileNavItems.length} מתוך {MOBILE_NAV_MAX}. הקש על כפתור כדי להוסיף/להסיר.
+            </p>
+            {mobileNavError && <p className="text-[11px] text-amber-300 mt-1">{mobileNavError}</p>}
+
+            {selectedMobileItems.length > 1 && (
+              <div className="mt-3 space-y-1.5">
+                <p className="text-[11px] text-theme-muted">סדר הכפתורים בסרגל:</p>
+                {selectedMobileItems.map((item, idx) => (
+                  <div key={item.to} className="flex items-center justify-between rounded-lg bg-slate-800/60 border border-slate-700 px-2 py-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs text-theme">
+                      <Icon name={item.icon} className="w-3.5 h-3.5" /> {item.label}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveMobileNavItem(item.to, "left")}
+                        disabled={idx === 0}
+                        className="px-2 py-1 rounded bg-slate-700 text-theme-muted disabled:opacity-40"
+                        aria-label={`הזז את ${item.label} שמאלה`}
+                      >
+                        <Icon name="chevron-right" className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveMobileNavItem(item.to, "right")}
+                        disabled={idx === selectedMobileItems.length - 1}
+                        className="px-2 py-1 rounded bg-slate-700 text-theme-muted disabled:opacity-40"
+                        aria-label={`הזז את ${item.label} ימינה`}
+                      >
+                        <Icon name="chevron-left" className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </section>

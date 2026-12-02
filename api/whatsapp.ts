@@ -136,7 +136,7 @@ async function buildSummary(kind: "daily" | "weekly", s: Settings, now: Date, ov
   const to = new Date(now.getTime() + (kind === "weekly" ? 9 : 3) * 86_400_000).toISOString();
   const [tasks, events, inventory, users] = await Promise.all([
     db<DigestTask[]>(`tasks?${h}&status=in.(todo,in_progress)&select=id,title,status,module,due_at,scheduled_start_at,assigned_to,priority_level,task_type`),
-    db<DigestEvent[]>(`appointments?${h}&starts_at=gte.${from}&starts_at=lt.${to}&select=title,starts_at,location,provider_name,status`),
+    db<DigestEvent[]>(`appointments?${h}&starts_at=gte.${from}&starts_at=lt.${to}&select=title,starts_at,is_all_day,location,provider_name,status`),
     db<DigestStockItem[]>(`inventory?${h}&select=id,name,quantity,critical_threshold,unit`),
     db<{ id: string; display_name: string }[]>(`users?${h}&select=id,display_name`),
   ]);
@@ -218,8 +218,8 @@ async function tick(now: Date) {
       db<{ id: string; display_name: string }[]>(`users?${h}&select=id,display_name`),
       db<{ id: string; title: string; due_at: string | null; scheduled_start_at: string | null; assigned_to: string | null }[]>(
         `tasks?${due}&status=in.(todo,in_progress)&select=id,title,due_at,scheduled_start_at,assigned_to`),
-      db<{ id: string; title: string; starts_at: string; location: string | null }[]>(
-        `appointments?${due}&status=neq.cancelled&select=id,title,starts_at,location`),
+      db<{ id: string; title: string; starts_at: string; is_all_day: boolean | null; location: string | null }[]>(
+        `appointments?${due}&status=neq.cancelled&select=id,title,starts_at,is_all_day,location`),
     ]);
     const names = Object.fromEntries(users.map((u) => [u.id, u.display_name]));
     for (const t of tasks) {
@@ -234,7 +234,7 @@ async function tick(now: Date) {
     for (const e of events) {
       const claimed = await db<unknown[]>(`appointments?id=eq.${e.id}&whatsapp_reminded_at=is.null`, { method: "PATCH", body: { whatsapp_reminded_at: nowIso }, returning: true });
       if (!claimed.length) continue;
-      await send(s.household_id, groupId, "reminder", buildReminder({ kind: "event", title: e.title, at: e.starts_at, location: e.location }, s.time_zone));
+      await send(s.household_id, groupId, "reminder", buildReminder({ kind: "event", title: e.title, at: e.starts_at, location: e.location, allDay: e.is_all_day }, s.time_zone));
       sent.push(`event:${e.id}`);
     }
 

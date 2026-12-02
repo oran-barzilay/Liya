@@ -57,7 +57,11 @@ export default function Dashboard() {
   const greeting = hour < 12 ? "בוקר טוב" : hour < 17 ? "צהריים טובים" : "ערב טוב";
   const todayTimeSensitive = tasks.filter(t => t.task_type === "time_sensitive" && t.status !== "done" && t.scheduled_start_at?.slice(0, 10) === today);
   const lowStock = inventory.filter(item => Number(item.quantity) < Number(item.critical_threshold));
-  const nextAppt = appointments.find((a) => (a.starts_at ?? "") >= new Date().toISOString()) ?? appointments[0];
+  const nextAppt = appointments.find((a) => {
+    const startsAt = String(a.starts_at ?? "");
+    if (!startsAt) return false;
+    return a.is_all_day ? startsAt.slice(0, 10) >= today : startsAt >= new Date().toISOString();
+  }) ?? appointments[0];
   const balance = totals.income - totals.expenses;
   const openEverydayTasks = useMemo(
     () => tasks.filter((t) => t.status !== "done" && t.module !== "inventory"),
@@ -245,7 +249,9 @@ export default function Dashboard() {
           color={balance >= 0 ? "emerald" : "red"} onClick={() => navigate("/finance")} />
         <StatCard icon={<Icon name="medical" className="w-6 h-6" />} label="אירוע הבא"
           value={nextAppt ? formatInTimeZone(nextAppt.starts_at, timeZone, { month: "short", day: "numeric" }) : "אין"}
-          sub={nextAppt ? `${nextAppt.title} · ${formatInTimeZone(nextAppt.starts_at, timeZone, { weekday: "long" })}` : "אין אירועים קרובים"}
+          sub={nextAppt
+            ? `${nextAppt.title} · ${formatInTimeZone(nextAppt.starts_at, timeZone, { weekday: "long" })}${nextAppt.is_all_day ? " · כל היום" : ""}`
+            : "אין אירועים קרובים"}
           color="amber" onClick={() => navigate("/weekly")} />
       </div>
 

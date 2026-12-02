@@ -135,7 +135,7 @@ export async function loadContext(db: Db, householdId: string, now = new Date())
     db(`inventory?${h}&select=id,name,quantity,unit,critical_threshold&order=name`),
     db(`tasks?${h}&status=in.(todo,in_progress)&select=id,title,status,module,task_type,due_at,scheduled_start_at,assigned_to,priority_level,description,is_recurring,recurrence_rule&order=created_at.desc&limit=200`),
     db(`tasks?${h}&status=eq.done&select=id,title,status,module,due_at,scheduled_start_at&order=updated_at.desc&limit=20`),
-    db(`appointments?${h}&starts_at=gte.${from}&select=id,title,starts_at,location,provider_name,status&order=starts_at&limit=100`),
+    db(`appointments?${h}&starts_at=gte.${from}&select=id,title,starts_at,is_all_day,location,provider_name,status&order=starts_at&limit=100`),
     db(`users?${h}&select=id,display_name,role`),
   ]);
   return { inventory, tasks: [...openTasks, ...doneTasks], appointments, members };

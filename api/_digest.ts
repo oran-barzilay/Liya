@@ -15,6 +15,7 @@ export interface DigestTask {
 export interface DigestEvent {
   title: string;
   starts_at: string;
+  is_all_day?: boolean | null;
   location: string | null;
   provider_name: string | null;
   status: string;
@@ -143,7 +144,7 @@ function prepare(input: Omit<DigestInput, "sections" | "greeting">) {
     taskLine,
     eventLine: (e: DigestEvent) => {
       const extra = input.showEventDetails === false ? "" : [e.provider_name, e.location].filter(Boolean).join(", ");
-      return `• ${hhmm(e.starts_at, timeZone)} ${e.title}${extra ? ` (${extra})` : ""}`;
+      return `• ${e.is_all_day ? "כל היום" : hhmm(e.starts_at, timeZone)} ${e.title}${extra ? ` (${extra})` : ""}`;
     },
     /** A task section: header + (capped) task lines */
     taskSection: (header: string, list: DigestTask[], suffix?: (t: DigestTask) => string) =>
@@ -217,12 +218,12 @@ export function buildWeekly(input: WeeklyInput): string {
 }
 
 /** A dedicated reminder for one task or event */
-export function buildReminder(item: { title: string; at: string | null; kind: "task" | "event"; location?: string | null; who?: string | null; link?: string | null }, timeZone: string): string {
+export function buildReminder(item: { title: string; at: string | null; kind: "task" | "event"; location?: string | null; who?: string | null; link?: string | null; allDay?: boolean | null }, timeZone: string): string {
   // Date-only tasks are stored at local midnight: show just the day
   const time = item.at ? hhmm(item.at, timeZone) : null;
   const day = item.at ? localDate(item.at, timeZone) : null;
   const when = day
-    ? `${day === localDate(new Date(), timeZone) ? "היום" : ddmm(day)}${time && time !== "00:00" ? ` ב-${time}` : ""}`
+    ? `${day === localDate(new Date(), timeZone) ? "היום" : ddmm(day)}${!item.allDay && time && time !== "00:00" ? ` ב-${time}` : ""}`
     : "";
   const lines = [
     `⏰ *תזכורת: ${item.title}*`,
@@ -263,7 +264,7 @@ export function renderEventList(title: string, events: DigestEvent[], timeZone: 
   if (!upcoming.length) return `${title}\nאין אירועים 🌴`;
   const lines = upcoming.map((e) => {
     const extra = showDetails ? [e.provider_name, e.location].filter(Boolean).join(", ") : "";
-    return `• ${weekdayName(localDate(e.starts_at, timeZone))} ${ddmm(localDate(e.starts_at, timeZone))} ${hhmm(e.starts_at, timeZone)} ${e.title}${extra ? ` (${extra})` : ""}`;
+    return `• ${weekdayName(localDate(e.starts_at, timeZone))} ${ddmm(localDate(e.starts_at, timeZone))} ${e.is_all_day ? "כל היום" : hhmm(e.starts_at, timeZone)} ${e.title}${extra ? ` (${extra})` : ""}`;
   });
   return [title, ...capped(lines, site ? `${site}/weekly` : null)].join("\n");
 }

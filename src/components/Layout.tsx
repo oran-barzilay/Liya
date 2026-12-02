@@ -1,33 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useProfile } from "../hooks/useProfile";
 import { useThemeStore } from "../state/stores/themeStore";
+import { usePreferencesStore } from "../state/stores/preferencesStore";
+import { NAV_ITEMS, sanitizeMobileNav } from "../lib/navigation";
 import Icon from "./Icon";
-
-const NAV_ITEMS = [
-  { to: "/",          icon: "home"      as const, label: "היום"    },
-  { to: "/weekly",    icon: "calendar"  as const, label: "שבועי"   },
-  { to: "/tasks",     icon: "tasks"     as const, label: "משימות"  },
-  { to: "/inventory", icon: "inventory" as const, label: "קניות"   },
-  { to: "/baby",      icon: "babies"    as const, label: "תינוקות" },
-  { to: "/finance",   icon: "finance"   as const, label: "כספים"   },
-  { to: "/trips",     icon: "plane"     as const, label: "טיולים"  },
-  { to: "/whatsapp",  icon: "send"      as const, label: "וואטסאפ" },
-  { to: "/assistant", icon: "chat"      as const, label: "צ'אט"    },
-] as const;
-
-/** Mobile tab bar shows these directly; the rest live in the "עוד" sheet */
-const MOBILE_PRIMARY = ["/", "/tasks", "/inventory", "/baby"] as const;
-const MOBILE_TABS = NAV_ITEMS.filter(item => (MOBILE_PRIMARY as readonly string[]).includes(item.to));
-const MOBILE_MORE = NAV_ITEMS.filter(item => !(MOBILE_PRIMARY as readonly string[]).includes(item.to));
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
   const { menuBg, appBg, appName } = useThemeStore();
+  const mobileNavItems = usePreferencesStore((s) => s.mobileNavItems);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+
+  const mobilePrimary = useMemo(() => sanitizeMobileNav(mobileNavItems), [mobileNavItems]);
+  const mobileTabs = useMemo(
+    () => mobilePrimary.map((to) => NAV_ITEMS.find((item) => item.to === to)).filter((item): item is (typeof NAV_ITEMS)[number] => !!item),
+    [mobilePrimary]
+  );
+  const mobileMore = useMemo(
+    () => NAV_ITEMS.filter((item) => !mobilePrimary.includes(item.to)),
+    [mobilePrimary]
+  );
 
   // Desktop sidebar collapse / mobile "more" sheet
   const [collapsed, setCollapsed]     = useState(false);
@@ -39,7 +35,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     document.getElementById("app-main")?.scrollTo({ top: 0 });
   }, [pathname]);
 
-  const moreActive = pathname === "/settings" || MOBILE_MORE.some(item => pathname.startsWith(item.to));
+  const moreActive = pathname === "/settings" || mobileMore.some(item => pathname.startsWith(item.to));
   const currentLabel = [...NAV_ITEMS, { to: "/settings", label: "הגדרות" }].find(item =>
     item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)
   )?.label;
@@ -196,7 +192,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="grid grid-cols-3 gap-2">
-              {[...MOBILE_MORE, { to: "/settings", icon: "settings" as const, label: "הגדרות" }].map(item => (
+              {[...mobileMore, { to: "/settings", icon: "settings" as const, label: "הגדרות" }].map(item => (
                 <NavLink
                   key={item.to}
                   to={item.to}
@@ -237,7 +233,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         aria-label="ניווט ראשי"
       >
         <div className="flex h-16">
-          {MOBILE_TABS.map(item => (
+          {mobileTabs.map(item => (
             <NavLink
               key={item.to}
               to={item.to}

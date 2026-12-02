@@ -1,4 +1,4 @@
-type IconName =
+export type IconName =
   | "home" | "tasks" | "inventory" | "babies" | "finance" | "settings" | "logout" | "menu"
   | "calendar" | "warning" | "user" | "clock" | "package" | "wallet" | "medical"
   | "alert" | "link" | "bottle" | "baby" | "moon" | "clipboard" | "check" | "x"
